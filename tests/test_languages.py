@@ -5,7 +5,7 @@ import pytest
 from graphify.extract import (
     extract_java, extract_c, extract_cpp, extract_ruby,
     extract_csharp, extract_kotlin, extract_scala, extract_php,
-    extract_swift, extract_go, extract_julia,
+    extract_swift, extract_go, extract_julia, extract_vb,
 )
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -162,6 +162,55 @@ def test_csharp_inherits_iprocessor():
         for e in r["edges"] if e["relation"] == "inherits"
     )
     assert found, "DataProcessor should have inherits edge to IProcessor"
+
+
+# ── VB.NET ───────────────────────────────────────────────────────────────────
+
+def test_vb_graceful_when_parser_missing(monkeypatch):
+    import graphify.extract as extract_module
+
+    real_import_module = extract_module.importlib.import_module
+
+    def _mock_import_module(name, package=None):
+        if name == "tree_sitter_vb":
+            raise ImportError("tree_sitter_vb not installed")
+        return real_import_module(name, package)
+
+    monkeypatch.setattr(extract_module.importlib, "import_module", _mock_import_module)
+    result = extract_vb(FIXTURES / "sample.vb")
+    assert result["nodes"] == []
+    assert result["edges"] == []
+    assert "error" in result
+    assert "tree_sitter_vb not installed" in result["error"]
+
+
+def test_vb_parser_available_extracts_core_symbols():
+    import tree_sitter_vb  # noqa: F401
+
+    result = extract_vb(FIXTURES / "sample.vb")
+    labels = {n["label"] for n in result["nodes"]}
+    assert "Program" in labels
+    assert "Main()" in labels
+    assert any(e["relation"] == "imports" for e in result["edges"])
+
+
+def test_vb_parser_available_extracts_type_and_function_edges():
+    import tree_sitter_vb  # noqa: F401
+
+    result = extract_vb(FIXTURES / "sample.vb")
+    relations = {e["relation"] for e in result["edges"]}
+    assert "contains" in relations
+    assert "method" in relations
+    assert "imports" in relations
+
+
+def test_vb_parser_available_emits_calls_edges():
+    import tree_sitter_vb  # noqa: F401
+
+    result = extract_vb(FIXTURES / "sample.vb")
+    calls = [e for e in result["edges"] if e["relation"] == "calls"]
+    assert len(calls) > 0
+    assert all(e["confidence"] == "EXTRACTED" for e in calls)
 
 
 # ── Kotlin ───────────────────────────────────────────────────────────────────

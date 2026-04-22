@@ -9,6 +9,11 @@ def test_classify_python():
 def test_classify_typescript():
     assert classify_file(Path("bar.ts")) == FileType.CODE
 
+
+def test_classify_vbnet():
+    assert classify_file(Path("Program.vb")) == FileType.CODE
+
+
 def test_classify_markdown():
     assert classify_file(Path("README.md")) == FileType.DOCUMENT
 
@@ -41,6 +46,13 @@ def test_detect_finds_fixtures():
     assert result["total_files"] >= 2
     assert "code" in result["files"]
     assert "document" in result["files"]
+
+
+def test_detect_counts_vb_as_code(tmp_path):
+    (tmp_path / "Program.vb").write_text("Module Program\nEnd Module")
+    result = detect(tmp_path)
+    assert any("Program.vb" in f for f in result["files"]["code"])
+
 
 def test_detect_warns_small_corpus():
     result = detect(FIXTURES)

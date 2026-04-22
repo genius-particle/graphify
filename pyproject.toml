@@ -62,7 +62,7 @@ package = true
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["graphify*"]
+include = ["graphify*", "tree_sitter_vb*"]
 
 [tool.setuptools.package-data]
 graphify = ["skill.md", "skill-codex.md", "skill-opencode.md", "skill-aider.md", "skill-copilot.md", "skill-claw.md", "skill-windows.md", "skill-droid.md", "skill-trae.md", "skill-kiro.md", "skill-vscode.md"]

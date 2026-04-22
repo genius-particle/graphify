@@ -2,6 +2,19 @@
 
 Full release notes with details on each version: [GitHub Releases](https://github.com/safishamsi/graphify/releases)
 
+## 0.4.27 (2026-04-22)
+
+- Add: self-hosted `tree_sitter_vb` Python binding package (`tree_sitter_vb._binding`) built in-repo from vendored `tree-sitter-vb-dotnet` grammar C sources.
+- Add: vendoring workflow/script for pinned VB grammar `src` files (`parser.c`, `tree_sitter/parser.h`, optional `scanner.c`) under `vendor/tree-sitter-vb-dotnet/src`.
+- Test/CI: add explicit VB binding smoke execution (`tests/test_vb_binding.py`) and enforce parser-available VB AST assertions (`core symbols`, `type/function edges`, `calls` with `EXTRACTED` confidence).
+- Docs: README now documents self-hosted VB binding install behavior and current beta scope.
+
+## 0.4.26 (2026-04-22)
+
+- Add: VB.NET Phase 2 AST MVP (beta) — `.vb` is recognized by detection/extraction, and `extract_vb()` now emits core AST structure: imports edges, type nodes (`Module`/`Class`/`Interface`/`Structure`), function nodes (`Sub`/`Function`), and basic calls edges.
+- Test: added parser-optional VB coverage with two contracts — graceful fallback when `tree_sitter_vb` is missing (empty `nodes`/`edges` + `error`) and parser-available assertions for core symbols/relations.
+- Docs: README now documents VB.NET beta Phase 2 support scope and explicit out-of-scope constructs.
+
 ## 0.4.23 (2026-04-18)
 
 - Fix: stale skill version warning persists after running `graphify install` when multiple platforms were previously installed — `graphify install` now refreshes `.graphify_version` in all other known skill directories so the warning clears across the board (#178)

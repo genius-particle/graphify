@@ -29,6 +29,10 @@ jobs:
       - name: Run tests
         run: |
           python -m pytest tests/ -q --tb=short
+          # Keep VB binding smoke explicit in CI output.
+          python -m pytest tests/test_vb_binding.py -q
+          # Keep VB parser-optional contract explicit in CI.
+          python -m pytest tests/test_languages.py::test_vb_graceful_when_parser_missing -q
 
       - name: Verify install works end-to-end
         run: |

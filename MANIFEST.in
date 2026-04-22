@@ -1,0 +1,2 @@
+recursive-include tree_sitter_vb *.c *.h
+recursive-include vendor/tree-sitter-vb-dotnet/src *.c *.h

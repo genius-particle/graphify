@@ -249,6 +249,27 @@ def _import_csharp(node, source: bytes, file_nid: str, stem: str, edges: list, s
             break
 
 
+def _import_vb(node, source: bytes, file_nid: str, stem: str, edges: list, str_path: str) -> None:
+    """Extract VB imports: `Imports Foo.Bar` -> imports edge to `Foo_Bar`."""
+    text = _read_text(node, source).strip()
+    parts = text.split()
+    if len(parts) < 2 or parts[0].lower() != "imports":
+        return
+    raw = parts[1].strip()
+    if not raw:
+        return
+    tgt_nid = _make_id(raw)
+    edges.append({
+        "source": file_nid,
+        "target": tgt_nid,
+        "relation": "imports",
+        "confidence": "EXTRACTED",
+        "source_file": str_path,
+        "source_location": f"L{node.start_point[0] + 1}",
+        "weight": 1.0,
+    })
+
+
 def _import_kotlin(node, source: bytes, file_nid: str, stem: str, edges: list, str_path: str) -> None:
     path_node = node.child_by_field_name("path")
     if path_node:
@@ -526,6 +547,21 @@ _CSHARP_CONFIG = LanguageConfig(
     body_fallback_child_types=("declaration_list",),
     function_boundary_types=frozenset({"method_declaration"}),
     import_handler=_import_csharp,
+)
+
+_VB_CONFIG = LanguageConfig(
+    ts_module="tree_sitter_vb",
+    class_types=frozenset({"class_block", "module_block", "interface_block", "structure_block"}),
+    function_types=frozenset({"method_declaration", "method_statement", "sub_statement", "function_statement"}),
+    import_types=frozenset({"imports_statement"}),
+    call_types=frozenset({"invocation", "invocation_expression"}),
+    call_function_field="expression",
+    call_accessor_node_types=frozenset(),
+    name_field="name",
+    name_fallback_child_types=("identifier",),
+    body_fallback_child_types=("block", "statement"),
+    function_boundary_types=frozenset({"method_declaration", "method_statement", "sub_statement", "function_statement"}),
+    import_handler=_import_vb,
 )
 
 _KOTLIN_CONFIG = LanguageConfig(
@@ -808,6 +844,10 @@ def _extract_generic(path: Path, config: LanguageConfig) -> dict:
             if body:
                 for child in body.children:
                     walk(child, parent_class_nid=class_nid)
+            elif config.ts_module == "tree_sitter_vb":
+                # VB module/class blocks can contain method_declaration nodes directly.
+                for child in node.children:
+                    walk(child, parent_class_nid=class_nid)
             return
 
         # Event listener property arrays: $listen = [Event::class => [Listener::class]]
@@ -889,7 +929,8 @@ def _extract_generic(path: Path, config: LanguageConfig) -> dict:
             line = node.start_point[0] + 1
             if parent_class_nid:
                 func_nid = _make_id(parent_class_nid, func_name)
-                add_node(func_nid, f".{func_name}()", line)
+                method_label = f"{func_name}()" if config.ts_module == "tree_sitter_vb" else f".{func_name}()"
+                add_node(func_nid, method_label, line)
                 add_edge(parent_class_nid, func_nid, "method", line)
             else:
                 func_nid = _make_id(stem, func_name)
@@ -899,6 +940,11 @@ def _extract_generic(path: Path, config: LanguageConfig) -> dict:
             body = _find_body(node, config)
             if body:
                 function_bodies.append((func_nid, body))
+            elif config.ts_module == "tree_sitter_vb":
+                # VB methods may expose statements as direct children without a block wrapper.
+                for child in node.children:
+                    if child.type == "statement":
+                        function_bodies.append((func_nid, child))
             return
 
         # JS/TS arrow functions and C# namespaces — language-specific extra handling
@@ -1010,6 +1056,12 @@ def _extract_generic(path: Path, config: LanguageConfig) -> dict:
                             else:
                                 callee_name = raw
                             break
+            elif config.ts_module == "tree_sitter_vb" and node.type in {"invocation", "invocation_expression"}:
+                # VB: use invocation expression when available, otherwise parse direct invocation text.
+                expr = node.child_by_field_name("expression")
+                raw = _read_text(expr, source).strip() if expr else _read_text(node, source).strip()
+                if raw:
+                    callee_name = raw.split(".")[-1].split("(")[0].strip()
             elif config.ts_module == "tree_sitter_php":
                 # PHP: distinguish call expression subtypes
                 if node.type == "function_call_expression":
@@ -1383,6 +1435,11 @@ def extract_ruby(path: Path) -> dict:
 def extract_csharp(path: Path) -> dict:
     """Extract classes, interfaces, methods, namespaces, and usings from a .cs file."""
     return _extract_generic(path, _CSHARP_CONFIG)
+
+
+def extract_vb(path: Path) -> dict:
+    """Extract VB.NET symbols from a .vb file."""
+    return _extract_generic(path, _VB_CONFIG)
 
 
 def extract_kotlin(path: Path) -> dict:
@@ -3118,6 +3175,7 @@ def extract(paths: list[Path], cache_root: Path | None = None) -> dict:
         ".hpp": extract_cpp,
         ".rb": extract_ruby,
         ".cs": extract_csharp,
+        ".vb": extract_vb,
         ".kt": extract_kotlin,
         ".kts": extract_kotlin,
         ".scala": extract_scala,
@@ -3226,7 +3284,7 @@ def collect_files(target: Path, *, follow_symlinks: bool = False, root: Path | N
         ".java", ".c", ".h", ".cpp", ".cc", ".cxx", ".hpp",
         ".rb", ".cs", ".kt", ".kts", ".scala", ".php", ".swift",
         ".lua", ".toc", ".zig", ".ps1",
-        ".m", ".mm",
+        ".m", ".mm", ".vb",
     }
     from graphify.detect import _load_graphifyignore, _is_ignored
     ignore_root = root if root is not None else target

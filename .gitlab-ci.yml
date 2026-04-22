@@ -3,24 +3,20 @@ stages:
   - build
   - release
 
-default:
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR\\.pip-cache"
+
+test_windows:
+  stage: test
   tags:
     - windows
   before_script:
     - "python --version"
     - "python -m pip install --upgrade pip"
-
-variables:
-  PIP_CACHE_DIR: "$CI_PROJECT_DIR\\.pip-cache"
-
-workflow:
-  rules:
-    - if: $CI_COMMIT_TAG
-    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
-    - if: $CI_COMMIT_BRANCH
-
-test_windows:
-  stage: test
+  only:
+    - branches
+    - merge_requests
+    - tags
   script:
     - 'python -m pip install -e ".[mcp,pdf,watch]"'
     - "python -m pip install pytest"
@@ -30,8 +26,13 @@ test_windows:
 
 build_windows:
   stage: build
-  rules:
-    - if: $CI_COMMIT_TAG
+  tags:
+    - windows
+  before_script:
+    - "python --version"
+    - "python -m pip install --upgrade pip"
+  only:
+    - tags
   script:
     - "python -m pip install build"
     - "python -m build --sdist --wheel"
@@ -47,11 +48,15 @@ build_windows:
 
 release_windows:
   stage: release
-  rules:
-    - if: $CI_COMMIT_TAG
-  needs:
-    - job: build_windows
-      artifacts: true
+  tags:
+    - windows
+  before_script:
+    - "python --version"
+    - "python -m pip install --upgrade pip"
+  only:
+    - tags
+  dependencies:
+    - build_windows
   script:
     - >
       powershell -NoProfile -Command
